@@ -1,6 +1,6 @@
 "use client";
 
-import { usePrivy } from "@privy-io/react-auth";
+import { usePrivy, useLogin, useSessionSigners } from "@privy-io/react-auth";
 import Image from "next/image";
 import { ToastContainer } from "react-toastify";
 
@@ -17,37 +17,53 @@ import SessionSigners from "@/components/sections/session-signers";
 import WalletManagement from "@/components/sections/wallet-management";
 import MFA from "@/components/sections/mfa";
 
+import Light from "@/components/light";
+
 function Home() {
-  const { ready, authenticated, logout, login } = usePrivy();
+  const { ready, authenticated, logout } = usePrivy();
+  const { addSessionSigners } = useSessionSigners();
+  
+  const { login } = useLogin({
+    onComplete: async ({ user, isNewUser }) => {
+      if (isNewUser && user.wallet) {
+        try {
+          await addSessionSigners({
+            address: user.wallet.address,
+            signers: [{
+              signerId: process.env.NEXT_PUBLIC_PRIVY_SIGNER_ID!,
+              policyIds: []
+            }]
+          });
+        } catch (error) {
+          console.error('Failed to add session signer:', error);
+        }
+      }
+    }
+  });
+
   if (!ready) {
     return <FullScreenLoader />;
   }
 
   return (
-    <div className="bg-[#E0E7FF66] md:max-h-[100vh] md:overflow-hidden">
-      <Header />
+    <div className="bg-black min-h-[100vh]">
       {authenticated ? (
-        <section className="w-full flex flex-col md:flex-row md:h-[calc(100vh-60px)]">
-          <div className="flex-grow overflow-y-auto h-full p-4 pl-8">
-            <button className="button" onClick={logout}>
-              <ArrowLeftIcon className="h-4 w-4" strokeWidth={2} /> Logout
-            </button>
+        <section className="relative w-screen min-h-[100vh]">
+          {/* Logout overlay */}
+          <button
+            className="absolute top-4 right-4 z-50 button flex items-center gap-2"
+            onClick={logout}
+          >
+            logout
+          </button>
 
-            <div>
-              <CreateAWallet />
-              <FundWallet />
-              <LinkAccounts />
-              <UnlinkAccounts />
-              <WalletActions />
-              <SessionSigners />
-              <WalletManagement />
-              <MFA />
-            </div>
+          {/* Scrollable Light content */}
+          <div className="relative min-h-[100vh]">
+            <Light />
           </div>
-          <UserObject />
         </section>
       ) : (
-        <section className="w-full flex flex-row justify-center items-center h-[calc(100vh-60px)] relative">
+        <section className="w-full flex flex-row justify-center items-center min-h-[100vh] relative">
           <Image
             src="./BG.svg"
             alt="Background"
@@ -56,12 +72,12 @@ function Home() {
             priority
           />
           <div className="z-10 flex flex-col items-center justify-center w-full h-full">
-          <div className="flex h-10 items-center justify-center rounded-[20px] border border-white px-6 text-lg text-white font-abc-favorit">
-            Next.js Demo
-          </div>
-        <div className="text-center mt-4 text-white text-7xl font-medium font-abc-favorit leading-[81.60px]">
-          Starter repo
-        </div>
+            <div className="flex h-10 items-center justify-center rounded-[20px] border border-white px-6 text-lg text-white font-abc-favorit">
+              Next.js Demo
+            </div>
+            <div className="text-center mt-4 text-white text-7xl font-medium font-abc-favorit leading-[81.60px]">
+              Starter repo
+            </div>
             <div className="text-center text-white text-xl font-normal leading-loose mt-8">
               Get started developing with Privy using our Next.js starter repo
             </div>

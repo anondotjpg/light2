@@ -10,9 +10,6 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       clientId={process.env.NEXT_PUBLIC_PRIVY_CLIENT_ID!}
       config={{
         embeddedWallets: {
-          ethereum: {
-            createOnLogin: "users-without-wallets",
-          },
           solana: {
             createOnLogin: "users-without-wallets",
           },

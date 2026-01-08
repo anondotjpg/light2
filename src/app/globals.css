@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #000000;
+  --foreground: #ffffff;
 }
 
 @theme inline {
@@ -18,15 +18,63 @@ body {
   font-family: var(--font-inter), Arial, Helvetica, sans-serif;
 }
 
+.twitter-tweet {
+  margin: 0 !important;
+}
+
+.twitter-embed-apple {
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.12);
+  background-clip: padding-box;
+}
+
 @layer components {
   .button-primary {
-    @apply bg-[#5B4FFF] hover:bg-[#4A3EE6] focus:bg-[#4A3EE6] active:bg-[#3F35D9]
-           disabled:bg-gray-300 disabled:cursor-not-allowed
-           text-white font-medium
+    @apply bg-white/[0.08] hover:bg-white/[0.12] focus:bg-white/[0.12] active:bg-white/[0.15]
+           disabled:bg-white/[0.02] disabled:cursor-not-allowed
+           text-white/90 font-medium
            px-4 py-2 rounded-md
-           border border-transparent
+           border border-white/[0.08]
            transition-colors duration-200 ease-in-out
-           focus:outline-none focus:ring-2 focus:ring-[#5B4FFF] focus:ring-offset-2
+           focus:outline-none focus:ring-2 focus:ring-white/[0.15] focus:ring-offset-2 focus:ring-offset-black
            inline-flex items-center justify-center
            text-sm leading-5 cursor-pointer;
   }
@@ -35,12 +83,12 @@ body {
     @apply flex flex-row items-center
            px-4 py-2 gap-1 cursor-pointer
            h-9 rounded-full
-           bg-transparent border border-[#5B4FFF]
-           text-[#5B4FFF] font-medium text-sm leading-tight
-           hover:bg-[#5B4FFF] hover:text-white
-           focus:bg-[#5B4FFF] focus:text-white
-           active:bg-[#4A3EE6]
-           focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2
+           bg-transparent border border-white/[0.15]
+           text-white/70 font-medium text-sm leading-tight
+           hover:bg-white/[0.08] hover:text-white/90
+           focus:bg-white/[0.08] focus:text-white/90
+           active:bg-white/[0.12]
+           focus:outline-none focus:ring-2 focus:ring-white/[0.20] focus:ring-offset-2 focus:ring-offset-black
            transition-all duration-200 ease-in-out
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
@@ -48,26 +96,26 @@ body {
   .button {
     @apply flex flex-row items-center
            px-3 py-2 gap-3 cursor-pointer
-           bg-white border border-[#E2E3F0] rounded-xl
-           text-[#040217] font-normal text-base leading-6
-           hover:bg-gray-50 hover:border-gray-300
-           focus:bg-gray-50 focus:border-gray-300
-           active:bg-gray-100
-           focus:outline-none focus:ring-2 focus:ring-gray-300 focus:ring-offset-2
+           bg-white/[0.04] border border-white/[0.08] rounded-xl
+           text-white/90 font-normal text-base leading-6
+           hover:bg-white/[0.06] hover:border-white/[0.12]
+           focus:bg-white/[0.06] focus:border-white/[0.12]
+           active:bg-white/[0.08]
+           focus:outline-none focus:ring-2 focus:ring-white/[0.15] focus:ring-offset-2 focus:ring-offset-black
            transition-all duration-200 ease-in-out
            disabled:opacity-50 disabled:cursor-not-allowed
            box-border;
   }
 
   .text-primary {
-    @apply text-[#5B4FFF];
+    @apply text-white/90;
   }
   .border-primary {
-    @apply border-[#5B4FFF];
+    @apply border-white/[0.15];
   }
 
   .loader-overlay {
-    @apply absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-white/30;
+    @apply absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-black/30;
     animation: fade-in 150ms ease-in forwards;
   }
 }
