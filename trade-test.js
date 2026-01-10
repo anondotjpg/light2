@@ -8,7 +8,7 @@ ws.on("open", () => {
   ws.send(JSON.stringify({
     method: "subscribeTokenTrade",
     keys: [
-      "CR9HNNwC65nufxAaGr1ZS2CwdLsPya2aR5g6954Fpump"
+      "FcAQaEFhVutT6WS8wa1bS2Ekiirm5e7X7buj3jxabonk"
     ]
   }));
 });
