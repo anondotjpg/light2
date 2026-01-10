@@ -23,6 +23,11 @@ interface TokenData {
   timestamp: number;
   twitterEmbedHtml?: string;
   isValidTweet?: boolean;
+  lastTradeTime?: number;
+  initialBuy?: number;
+  solAmount?: number;
+  devAddress?: string;
+  devSold?: boolean;
 }
 
 interface GroupedToken {
@@ -76,12 +81,55 @@ const TwitterEmbed = memo(({
 
 TwitterEmbed.displayName = 'TwitterEmbed';
 
+const MarketCapBadge = memo(({ 
+  marketCapSol,
+  lastTradeTime,
+  solPrice
+}: { 
+  marketCapSol: number;
+  lastTradeTime?: number;
+  solPrice: number;
+}) => {
+  const [isRecent, setIsRecent] = useState(false);
+
+  useEffect(() => {
+    if (lastTradeTime) {
+      setIsRecent(true);
+      const timeout = setTimeout(() => setIsRecent(false), 2000);
+      return () => clearTimeout(timeout);
+    }
+  }, [lastTradeTime]);
+
+  const marketCapUSD = marketCapSol * solPrice;
+
+  return (
+    <div className={`flex items-center gap-2 px-3 py-1.5 rounded-[8px] transition-all duration-300 ${
+      isRecent 
+        ? 'bg-[#30d158]/20 border-[#30d158]/40' 
+        : 'bg-white/[0.04] border-white/[0.08]'
+    } border`}>
+      <svg className={`w-3.5 h-3.5 transition-colors ${isRecent ? 'text-[#30d158]' : 'text-white/40'}`} fill="currentColor" viewBox="0 0 24 24">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1.41 16.09V20h-2.67v-1.93c-1.71-.36-3.16-1.46-3.27-3.4h1.96c.1 1.05.82 1.87 2.65 1.87 1.96 0 2.4-.98 2.4-1.59 0-.83-.44-1.61-2.67-2.14-2.48-.6-4.18-1.62-4.18-3.67 0-1.72 1.39-2.84 3.11-3.21V4h2.67v1.95c1.86.45 2.79 1.86 2.85 3.39H14.3c-.05-1.11-.64-1.87-2.22-1.87-1.5 0-2.4.68-2.4 1.64 0 .84.65 1.39 2.67 1.91s4.18 1.39 4.18 3.91c-.01 1.83-1.38 2.83-3.12 3.16z"/>
+      </svg>
+      <span className={`text-[13px] font-semibold tabular-nums transition-colors ${
+        isRecent ? 'text-[#30d158]' : 'text-white/70'
+      }`}>
+        ${marketCapUSD >= 1000 ? (marketCapUSD / 1000).toFixed(2) + 'K' : marketCapUSD.toFixed(2)}
+      </span>
+    </div>
+  );
+});
+
+MarketCapBadge.displayName = 'MarketCapBadge';
+
 const TokenChip = memo(({ 
   token, 
-  onCopy 
+  onCopy,
+  solPrice
 }: { 
   token: TokenData; 
   onCopy: (mint: string) => void;
+  solPrice: number;
 }) => {
   return (
     <div 
@@ -104,9 +152,20 @@ const TokenChip = memo(({
             <h4 className="text-[16px] font-semibold text-white/95 mb-1 truncate tracking-[-0.01em] leading-tight">
               {token.name}
             </h4>
-            <span className="text-[14px] text-white/40 font-mono tracking-tight">
-              {token.symbol}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] text-white/40 font-mono tracking-tight">
+                {token.symbol}
+              </span>
+              <span className={`text-[11px] font-bold tabular-nums transition-colors ${
+                token.lastTradeTime && Date.now() - token.lastTradeTime < 2000
+                  ? 'text-[#30d158]' 
+                  : 'text-[#30d158]/70'
+              }`}>
+                ${(token.marketCapSol * solPrice) >= 1000 
+                  ? ((token.marketCapSol * solPrice) / 1000).toFixed(2) + 'K' 
+                  : (token.marketCapSol * solPrice).toFixed(2)}
+              </span>
+            </div>
           </div>
         </div>
         
@@ -132,7 +191,6 @@ const TokenChip = memo(({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            // Buy functionality here
           }}
           className="flex-1 min-w-[120px] px-4 py-2.5 rounded-[10px] text-[13px] font-semibold bg-[#0a84ff] hover:bg-[#0077ed] text-white transition-all duration-150 shadow-sm hover:shadow-md"
           title="Buy Token"
@@ -168,8 +226,9 @@ const TokenChip = memo(({
   );
 }, (prevProps, nextProps) => {
   return prevProps.token.mint === nextProps.token.mint &&
-         prevProps.token.name === nextProps.token.name &&
-         prevProps.token.symbol === nextProps.token.symbol;
+         prevProps.token.marketCapSol === nextProps.token.marketCapSol &&
+         prevProps.token.lastTradeTime === nextProps.token.lastTradeTime &&
+         prevProps.solPrice === nextProps.solPrice;
 });
 
 TokenChip.displayName = 'TokenChip';
@@ -196,58 +255,15 @@ const MemoizedTwitterContainer = memo(({
 
 MemoizedTwitterContainer.displayName = 'MemoizedTwitterContainer';
 
-const TokenList = memo(({ 
-  tokens, 
-  onCopy,
-  hasMore,
-  moreCount
-}: { 
-  tokens: TokenData[];
-  onCopy: (mint: string) => void;
-  hasMore: boolean;
-  moreCount: number;
-}) => {
-  return (
-    <div className="flex-1 flex flex-col gap-3">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">
-        {tokens.map((token, idx) => (
-          <TokenChip
-            key={token.mint || `${token.signature}-${idx}`}
-            token={token}
-            onCopy={onCopy}
-          />
-        ))}
-      </div>
-      
-      {hasMore && (
-        <div className="text-[13px] text-white/30 text-center py-3 bg-white/[0.02] rounded-[12px] border border-white/[0.04] font-medium">
-          +{moreCount} more tokens with this tweet
-        </div>
-      )}
-    </div>
-  );
-}, (prevProps, nextProps) => {
-  if (prevProps.tokens.length !== nextProps.tokens.length) return false;
-  if (prevProps.hasMore !== nextProps.hasMore) return false;
-  if (prevProps.moreCount !== nextProps.moreCount) return false;
-  
-  for (let i = 0; i < prevProps.tokens.length; i++) {
-    if (prevProps.tokens[i].mint !== nextProps.tokens[i].mint) return false;
-  }
-  
-  return true;
-});
-
-TokenList.displayName = 'TokenList';
-
 const GroupedTokenDisplay = memo(({ 
   item, 
-  onCopy 
+  onCopy,
+  solPrice
 }: { 
   item: GroupedToken; 
   onCopy: (mint: string) => void;
+  solPrice: number;
 }) => {
-  // Sort tokens oldest first
   const sortedTokens = [...item.tokens].sort((a, b) => a.timestamp - b.timestamp);
   const displayTokens = sortedTokens.slice(0, 8);
   const hasMore = item.tokens.length > 8;
@@ -255,11 +271,9 @@ const GroupedTokenDisplay = memo(({
   const [, setUpdateTrigger] = useState(0);
 
   useEffect(() => {
-    // Update every second to refresh "time ago"
     const interval = setInterval(() => {
       setUpdateTrigger(prev => prev + 1);
     }, 1000);
-    
     return () => clearInterval(interval);
   }, []);
 
@@ -274,23 +288,42 @@ const GroupedTokenDisplay = memo(({
     return `${days}d`;
   };
 
+  // Helper: red if dev sold, yellow if >1 SOL, default otherwise
+  const getSolAmountColor = (token: TokenData) => {
+    if (token.devSold) return 'text-[#ff453a]';
+    if (token.solAmount && token.solAmount > 1) return 'text-[#ffd60a]';
+    return 'text-white/40';
+  };
+
   return (
     <div className="flex flex-col gap-4 bg-white/[0.02] border border-white/[0.06] rounded-[18px] p-5 hover:bg-white/[0.03] hover:border-white/[0.08] transition-all duration-200">
-      {/* Compact token grid on top */}
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-2 gap-2">
           {displayTokens.map((token, idx) => (
             <div 
               key={token.mint || `${token.signature}-${idx}`}
-              className="group flex flex-col gap-2 p-3 bg-white/[0.03] hover:bg-white/[0.06] rounded-[10px] transition-all duration-200 border border-white/[0.06] hover:border-white/[0.12]"
+              className="group relative flex flex-col gap-2 p-3 bg-white/[0.03] rounded-[10px] transition-all duration-200 border border-white/[0.06]"
             >
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 mb-1">
+                <div className="grid grid-cols-1 gap-1">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                    className="px-1.5 py-1.5 rounded-[6px] text-[10px] font-semibold bg-white/[0.06] hover:bg-white/[0.10] text-white/80 transition-all duration-150 border border-white/[0.15] cursor-pointer"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-4">
+                      <path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                </div>
+                
                 <div className="flex items-start gap-2">
                   {token.image && (
                     <img
                       src={token.image}
                       alt={token.name}
-                      className="w-[32px] h-[32px] rounded-[8px] object-cover bg-white/[0.02] ring-1 ring-white/[0.04] flex-shrink-0"
+                      className="w-[36px] h-[36px] rounded-[8px] object-cover bg-white/[0.02] ring-1 ring-white/[0.04] flex-shrink-0"
                       onError={(e) => {
                         (e.target as HTMLImageElement).style.display = 'none';
                       }}
@@ -301,76 +334,75 @@ const GroupedTokenDisplay = memo(({
                     <h4 className="text-[12px] font-semibold text-white/90 line-clamp-2 leading-tight">
                         {token.name}
                     </h4>
-                    <span className="text-[10px] text-white/35 font-mono block">
-                      {token.symbol}
-                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-white/35 font-mono">
+                        {token.symbol}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                
-                {/* Time and social icons on separate row */}
-                <div className="flex items-center justify-between">
-                  <span className="text-[9px] text-[#30d158] font-medium">
+
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-1">
+                    <span className={`text-[11px] font-bold tabular-nums transition-colors ${
+                      token.lastTradeTime && Date.now() - token.lastTradeTime < 2000
+                        ? 'text-[#30d158]' 
+                        : 'text-[#30d158]/70'
+                    }`}>
+                      ${(token.marketCapSol * solPrice) >= 1000 
+                        ? ((token.marketCapSol * solPrice) / 1000).toFixed(2) + 'K' 
+                        : (token.marketCapSol * solPrice).toFixed(2)}
+                    </span>
+                    <span className={`text-[9px] font-medium ${getSolAmountColor(token)}`}>
+                      {token.solAmount ? token.solAmount.toFixed(2) : '0'} SOL
+                    </span>
+                  </div>
+                  <span className="text-[9px] text-[#0a84ff] font-medium">
                     {getTimeAgo(token.timestamp)}
                   </span>
-                  
-                  {(token.telegram || token.website) && (
-                    <div className="flex items-center gap-0.5">
-                      {token.telegram && (
-                        <a
-                          href={token.telegram}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-0.5 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] text-white/35 hover:text-white/60 transition-all duration-150"
-                          title="Telegram"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
-                          </svg>
-                        </a>
-                      )}
-                      
-                      {token.website && (
-                        <a
-                          href={token.website}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-0.5 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] text-white/35 hover:text-white/60 transition-all duration-150"
-                          title="Website"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
-                          </svg>
-                        </a>
-                      )}
-                    </div>
-                  )}
                 </div>
               </div>
               
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCopy(token.mint);
-                }}
-                className="w-full px-2 py-1 rounded-[6px] text-[9px] font-mono bg-white/[0.02] hover:bg-white/[0.04] text-white/30 hover:text-white/50 transition-all duration-150 border border-white/[0.04] truncate"
-                title={token.mint}
-              >
-                {token.mint.slice(0, 4)}...{token.mint.slice(-4)}
-              </button>
-              
-              <div className="grid grid-cols-1 gap-1">
+              <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between">
+                <div className="flex items-center gap-0.5">
+                  {token.telegram && (
+                    <a
+                      href={token.telegram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-0.5 rounded-[4px] text-white/35 hover:text-white/60 transition-all duration-150"
+                      title="Telegram"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M21.9 3.6c-.2-.2-.5-.2-.9 0L2.6 11.1c-.4.2-.6.5-.6.8 0 .3.2.6.6.7l4.6 1.6 1.8 5.4c.1.3.3.5.6.5h.1c.3 0 .5-.1.7-.3l2.6-2.6 4.9 3.6c.2.1.4.2.6.2.1 0 .2 0 .3-.1.3-.1.5-.4.5-.7L22 4.4c0-.3-.1-.6-.3-.8z"/>
+                      </svg>
+                    </a>
+                  )}
+                  {token.website && (
+                    <a
+                      href={token.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-0.5 rounded-[4px] text-white/35 hover:text-white/60 transition-all duration-150"
+                      title="Website"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
+                      </svg>
+                    </a>
+                  )}
+                </div>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    // Buy 0.5 SOL
+                    onCopy(token.mint);
                   }}
-                  className="px-1.5 py-1.5 rounded-[6px] text-[10px] font-semibold bg-white/[0.06] hover:bg-white/[0.10] text-white/80 transition-all duration-150 border border-white/[0.15]"
+                  className="text-[7px] font-mono text-white/25 hover:text-white/50 transition-all duration-150"
+                  title={token.mint}
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-4">
-                    <path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd" />
-                  </svg>
+                  {token.mint.slice(0, 4)}...{token.mint.slice(-4)}
                 </button>
               </div>
             </div>
@@ -384,40 +416,43 @@ const GroupedTokenDisplay = memo(({
         )}
       </div>
       
-      {/* Tweet at bottom */}
       {item.twitter && (
         <div className="w-full bg-white/[0.02] rounded-[14px] overflow-hidden border border-white/[0.06]">
-          <MemoizedTwitterContainer
-            twitterEmbedHtml={item.twitterEmbedHtml}
-            twitter={item.twitter}
-          />
+          <MemoizedTwitterContainer twitterEmbedHtml={item.twitterEmbedHtml} twitter={item.twitter} />
         </div>
       )}
     </div>
   );
 }, (prevProps, nextProps) => {
-  return prevProps.item.twitter === nextProps.item.twitter &&
-         prevProps.item.twitterEmbedHtml === nextProps.item.twitterEmbedHtml &&
-         prevProps.item.tokens.length === nextProps.item.tokens.length;
+  if (prevProps.item.tokens.length !== nextProps.item.tokens.length) return false;
+  if (prevProps.solPrice !== nextProps.solPrice) return false;
+  for (let i = 0; i < prevProps.item.tokens.length; i++) {
+    if (prevProps.item.tokens[i].marketCapSol !== nextProps.item.tokens[i].marketCapSol ||
+        prevProps.item.tokens[i].lastTradeTime !== nextProps.item.tokens[i].lastTradeTime ||
+        prevProps.item.tokens[i].devSold !== nextProps.item.tokens[i].devSold) {
+      return false;
+    }
+  }
+  return prevProps.item.twitter === nextProps.item.twitter && prevProps.item.twitterEmbedHtml === nextProps.item.twitterEmbedHtml;
 });
 
 GroupedTokenDisplay.displayName = 'GroupedTokenDisplay';
 
 const SingleTokenDisplay = memo(({ 
   token, 
-  onCopy 
+  onCopy,
+  solPrice
 }: { 
   token: TokenData; 
   onCopy: (mint: string) => void;
+  solPrice: number;
 }) => {
   const [, setUpdateTrigger] = useState(0);
 
   useEffect(() => {
-    // Update every second to refresh "time ago"
     const interval = setInterval(() => {
       setUpdateTrigger(prev => prev + 1);
     }, 1000);
-    
     return () => clearInterval(interval);
   }, []);
 
@@ -432,17 +467,21 @@ const SingleTokenDisplay = memo(({
     return `${days}d ago`;
   };
 
+  // Helper: red if dev sold, yellow if >1 SOL, default otherwise
+  const getSolAmountColor = () => {
+    if (token.devSold) return 'text-[#ff453a]';
+    if (token.solAmount && token.solAmount > 1) return 'text-[#ffd60a]';
+    return 'text-white/40';
+  };
+
   return (
-    <div className="flex flex-col gap-4 bg-white/[0.02] border border-white/[0.06] rounded-[8px] p-5 hover:bg-white/[0.03] hover:border-white/[0.08] transition-all duration-200">
-      {/* Token info on top */}
+    <div className="flex flex-col gap-2 bg-white/[0.02] border border-white/[0.06] rounded-[8px] p-5 hover:bg-white/[0.03] hover:border-white/[0.08] transition-all duration-200">
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-1 gap-2">
             <button
-              onClick={() => {
-                // Buy 0.5 SOL
-              }}
-              className="flex justify-center px-3 py-2 rounded-[10px] text-[13px] font-semibold bg-white/[0.06] hover:bg-white/[0.10] text-white/80 transition-all duration-150 border border-white/[0.15] shadow-sm"
+              onClick={() => {}}
+              className="flex justify-center px-3 py-2 rounded-[10px] text-[13px] font-semibold bg-white/[0.06] hover:bg-white/[0.10] text-white/80 transition-all duration-150 border border-white/[0.15] shadow-sm cursor-pointer"
               title="Buy 0.5 SOL"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-6">
@@ -457,10 +496,9 @@ const SingleTokenDisplay = memo(({
             <img
               src={token.image}
               alt={token.name}
-              className="w-[56px] h-[56px] rounded-[12px] object-cover bg-white/[0.02] ring-1 ring-white/[0.06] flex-shrink-0"
+              className="w-[60px] h-[60px] rounded-[12px] object-cover bg-white/[0.02] ring-1 ring-white/[0.06] flex-shrink-0"
               onError={(e) => {
-                (e.target as HTMLImageElement).src =
-                  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Crect width='56' height='56' fill='%23ffffff' opacity='0.02'/%3E%3C/svg%3E";
+                (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Crect width='56' height='56' fill='%23ffffff' opacity='0.02'/%3E%3C/svg%3E";
               }}
             />
           )}
@@ -474,38 +512,23 @@ const SingleTokenDisplay = memo(({
           </button>
 
           <div className="flex-1 min-w-0">
+            <h3 className="text-[12px] font-semibold text-white/95 line-clamp-2 tracking-[-0.01em] leading-tight mb-1">
+              {token.name || "Unnamed"}
+            </h3>
             <div className="flex items-center gap-1">
-              <h3 className="text-[12px] font-semibold text-white/95 line-clamp-2 tracking-[-0.01em] leading-tight">
-                {token.name || "Unnamed"}
-              </h3>
-              <span className="text-[10px] text-[#30d158] font-medium flex-shrink-0">
-                {getTimeAgo(token.timestamp)}
+              <span className="text-[15px] text-white/40 font-mono tracking-tight">
+                {token.symbol || "N/A"}
               </span>
-              
-              {/* Social icons */}
-              <div className="flex items-center gap-1 ml-auto">
+              <div className="flex items-center gap-[1px] ml-auto">
                 {token.telegram && (
-                  <a
-                    href={token.telegram}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-1 rounded-[6px] text-white/40 hover:text-white/70 transition-all duration-150"
-                    title="Telegram"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                  <a href={token.telegram} target="_blank" rel="noopener noreferrer" className="p-1 rounded-[6px] text-white/40 hover:text-white/70 transition-all duration-150" title="Telegram">
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M21.9 3.6c-.2-.2-.5-.2-.9 0L2.6 11.1c-.4.2-.6.5-.6.8 0 .3.2.6.6.7l4.6 1.6 1.8 5.4c.1.3.3.5.6.5h.1c.3 0 .5-.1.7-.3l2.6-2.6 4.9 3.6c.2.1.4.2.6.2.1 0 .2 0 .3-.1.3-.1.5-.4.5-.7L22 4.4c0-.3-.1-.6-.3-.8z"/>
                     </svg>
                   </a>
                 )}
-                
                 {token.website && (
-                  <a
-                    href={token.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-1 rounded-[6px] text-white/40 hover:text-white/70 transition-all duration-150"
-                    title="Website"
-                  >
+                  <a href={token.website} target="_blank" rel="noopener noreferrer" className="p-1 rounded-[6px] text-white/40 hover:text-white/70 transition-all duration-150" title="Website">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
                     </svg>
@@ -513,9 +536,23 @@ const SingleTokenDisplay = memo(({
                 )}
               </div>
             </div>
-            <span className="text-[15px] text-white/40 font-mono tracking-tight block mb-2">
-              {token.symbol || "N/A"}
-            </span>
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <span className={`text-[14px] font-bold tabular-nums transition-colors ${
+                  token.lastTradeTime && Date.now() - token.lastTradeTime < 2000 ? 'text-[#30d158]' : 'text-[#30d158]/70'
+                }`}>
+                  ${(token.marketCapSol * solPrice) >= 1000 
+                    ? ((token.marketCapSol * solPrice) / 1000).toFixed(2) + 'K' 
+                    : (token.marketCapSol * solPrice).toFixed(2)}
+                </span>
+                <span className={`text-[11px] font-medium ${getSolAmountColor()}`}>
+                  {token.solAmount ? token.solAmount.toFixed(2) : '0'} SOL
+                </span>
+              </div>
+              <span className="text-[10px] text-[#0a84ff] font-medium">
+                {getTimeAgo(token.timestamp)}
+              </span>
+            </div>
           </div>
         </div>
         
@@ -524,20 +561,21 @@ const SingleTokenDisplay = memo(({
             {token.description}
           </p>
         )}
-
       </div>
 
-      {/* Tweet at bottom */}
       {token.twitter && (
         <div className="w-full bg-white/[0.02] rounded-[14px] overflow-hidden border border-white/[0.06]">
-          <TwitterEmbed
-            twitterEmbedHtml={token.twitterEmbedHtml}
-            twitter={token.twitter}
-          />
+          <TwitterEmbed twitterEmbedHtml={token.twitterEmbedHtml} twitter={token.twitter} />
         </div>
       )}
     </div>
   );
+}, (prevProps, nextProps) => {
+  return prevProps.token.mint === nextProps.token.mint &&
+         prevProps.token.marketCapSol === nextProps.token.marketCapSol &&
+         prevProps.token.lastTradeTime === nextProps.token.lastTradeTime &&
+         prevProps.token.devSold === nextProps.token.devSold &&
+         prevProps.solPrice === nextProps.solPrice;
 });
 
 SingleTokenDisplay.displayName = 'SingleTokenDisplay';
@@ -547,136 +585,157 @@ export default function Light() {
   const [isConnected, setIsConnected] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState("connecting...");
   const [copiedMint, setCopiedMint] = useState<string | null>(null);
+  const [solPrice, setSolPrice] = useState(138);
   const twitterScriptLoaded = useRef(false);
+  const subscribedTokens = useRef<Set<string>>(new Set());
+  const wsRef = useRef<WebSocket | null>(null);
+  const devAddresses = useRef<Map<string, string>>(new Map());
+  const tradeUpdateQueue = useRef<Map<string, { marketCapSol: number, timestamp: number, devSold?: boolean }>>(new Map());
+  const processingQueue = useRef(false);
 
   useEffect(() => {
-    if (twitterScriptLoaded.current) return;
-
-    const script = document.createElement("script");
-    script.src = "https://platform.twitter.com/widgets.js";
-    script.async = true;
-    script.onload = () => {
-      twitterScriptLoaded.current = true;
+    const fetchSolPrice = async () => {
+      try {
+        const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd', {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.solana?.usd) { setSolPrice(data.solana.usd); return; }
+        }
+      } catch { console.log('CoinGecko failed, trying Coinbase fallback...'); }
+      try {
+        const coinbaseResponse = await fetch('https://api.coinbase.com/v2/exchange-rates?currency=SOL');
+        if (coinbaseResponse.ok) {
+          const coinbaseData = await coinbaseResponse.json();
+          if (coinbaseData.data?.rates?.USD) { setSolPrice(parseFloat(coinbaseData.data.rates.USD)); return; }
+        }
+      } catch { console.log('Coinbase also failed, using default SOL price'); }
     };
-    document.body.appendChild(script);
-
-    return () => {
-      if (document.body.contains(script)) {
-        document.body.removeChild(script);
-      }
-    };
+    fetchSolPrice();
+    const interval = setInterval(fetchSolPrice, 30000);
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
-    let ws: WebSocket | null = null;
-    let reconnectTimeout: NodeJS.Timeout;
+    if (twitterScriptLoaded.current) return;
+    const script = document.createElement("script");
+    script.src = "https://platform.twitter.com/widgets.js";
+    script.async = true;
+    script.onload = () => { twitterScriptLoaded.current = true; };
+    document.body.appendChild(script);
+    return () => { if (document.body.contains(script)) document.body.removeChild(script); };
+  }, []);
 
+  const processTradeUpdates = useCallback(() => {
+    if (processingQueue.current || tradeUpdateQueue.current.size === 0) return;
+    processingQueue.current = true;
+    const updates = new Map(tradeUpdateQueue.current);
+    tradeUpdateQueue.current.clear();
+    setTokens((prev) => prev.map(token => {
+      const update = updates.get(token.mint);
+      if (update) {
+        return { ...token, marketCapSol: update.marketCapSol, lastTradeTime: update.timestamp, devSold: update.devSold !== undefined ? update.devSold : token.devSold };
+      }
+      return token;
+    }));
+    processingQueue.current = false;
+  }, []);
+
+  useEffect(() => {
+    const interval = setInterval(processTradeUpdates, 100);
+    return () => clearInterval(interval);
+  }, [processTradeUpdates]);
+
+  useEffect(() => {
+    const currentMints = new Set(tokens.map(t => t.mint));
+    const oldMints = Array.from(subscribedTokens.current).filter(mint => !currentMints.has(mint));
+    if (oldMints.length > 0 && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ method: "unsubscribeTokenTrade", keys: oldMints }));
+      oldMints.forEach(mint => { subscribedTokens.current.delete(mint); devAddresses.current.delete(mint); });
+    }
+  }, [tokens]);
+
+  useEffect(() => {
+    let reconnectTimeout: NodeJS.Timeout;
     const connect = () => {
       try {
-        ws = new WebSocket("wss://pumpportal.fun/api/data");
-
+        const ws = new WebSocket("wss://pumpportal.fun/api/data");
+        wsRef.current = ws;
         ws.onopen = () => {
           setIsConnected(true);
           setConnectionStatus("connected");
-
-          const payload = {
-            method: "subscribeNewToken",
-          };
-          ws?.send(JSON.stringify(payload));
+          ws.send(JSON.stringify({ method: "subscribeNewToken" }));
         };
-
         ws.onmessage = async (event) => {
           try {
             const data = JSON.parse(event.data);
-            
-            if (!data.timestamp) {
-              data.timestamp = Date.now();
-            }
-
-            if (data.uri) {
-              try {
-                const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(data.uri)}`;
-                const metadataResponse = await fetch(proxyUrl);
-                if (metadataResponse.ok) {
-                  const metadata = await metadataResponse.json();
-                  Object.assign(data, {
-                    name: metadata.name,
-                    symbol: metadata.symbol,
-                    description: metadata.description,
-                    image: metadata.image,
-                    twitter: metadata.twitter,
-                    telegram: metadata.telegram,
-                    website: metadata.website,
-                  });
-                }
-              } catch (metadataError) {
-                // Silently handle metadata fetch errors
-              }
-            }
-
-            if (data.twitter) {
-              try {
-                const isTweet = data.twitter.includes('/status/');
-                
-                if (isTweet) {
-                  const tweetUrl = encodeURIComponent(data.twitter);
-                  const oembedResponse = await fetch(
-                    `https://publish.twitter.com/oembed?url=${tweetUrl}&theme=dark&dnt=true`
-                  );
-                  if (oembedResponse.ok) {
-                    const oembedData = await oembedResponse.json();
-                    data.twitterEmbedHtml = oembedData.html;
-                    data.isValidTweet = true;
+            if (data.message?.includes('subscribed')) return;
+            if (data.txType === 'create' && data.mint) {
+              if (!data.timestamp) data.timestamp = Date.now();
+              const devAddress = data.traderPublicKey;
+              devAddresses.current.set(data.mint, devAddress);
+              data.devAddress = devAddress;
+              data.devSold = false;
+              if (data.uri) {
+                try {
+                  const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(data.uri)}`;
+                  const metadataResponse = await fetch(proxyUrl);
+                  if (metadataResponse.ok) {
+                    const metadata = await metadataResponse.json();
+                    Object.assign(data, { name: metadata.name, symbol: metadata.symbol, description: metadata.description, image: metadata.image, twitter: metadata.twitter, telegram: metadata.telegram, website: metadata.website });
                   }
-                } else {
-                  data.isValidTweet = false;
-                }
-              } catch (embedError) {
-                data.isValidTweet = false;
+                } catch {}
               }
-            } else {
-              data.isValidTweet = false;
-            }
-
-            if (data.isValidTweet) {
-              setTokens((prev) => {
-                const exists = prev.some(token => token.mint === data.mint);
-                if (exists) {
-                  return prev;
+              if (data.twitter) {
+                try {
+                  const isTweet = data.twitter.includes('/status/');
+                  if (isTweet) {
+                    const oembedResponse = await fetch(`https://publish.twitter.com/oembed?url=${encodeURIComponent(data.twitter)}&theme=dark&dnt=true`);
+                    if (oembedResponse.ok) {
+                      const oembedData = await oembedResponse.json();
+                      data.twitterEmbedHtml = oembedData.html;
+                      data.isValidTweet = true;
+                    }
+                  } else { data.isValidTweet = false; }
+                } catch { data.isValidTweet = false; }
+              } else { data.isValidTweet = false; }
+              if (data.isValidTweet) {
+                setTokens((prev) => {
+                  if (prev.some(token => token.mint === data.mint)) return prev;
+                  return [data, ...prev].slice(0, 50);
+                });
+                if (!subscribedTokens.current.has(data.mint)) {
+                  subscribedTokens.current.add(data.mint);
+                  ws.send(JSON.stringify({ method: "subscribeTokenTrade", keys: [data.mint] }));
                 }
-                return [data, ...prev].slice(0, 50);
-              });
+              }
             }
-          } catch (error) {
-            // Silently handle parsing errors
-          }
+            if ((data.txType === 'buy' || data.txType === 'sell') && data.mint && data.marketCapSol !== undefined) {
+              const updateData: { marketCapSol: number, timestamp: number, devSold?: boolean } = { marketCapSol: data.marketCapSol, timestamp: Date.now() };
+              if (data.txType === 'sell') {
+                const devAddress = devAddresses.current.get(data.mint);
+                if (devAddress && data.traderPublicKey === devAddress) {
+                  updateData.devSold = true;
+                  console.log(`🚨 DEV SOLD on ${data.mint}!`);
+                }
+              }
+              tradeUpdateQueue.current.set(data.mint, updateData);
+            }
+          } catch {}
         };
-
-        ws.onerror = () => {
-          setConnectionStatus("Error occurred");
-        };
-
+        ws.onerror = () => { setConnectionStatus("Error occurred"); };
         ws.onclose = () => {
           setIsConnected(false);
           setConnectionStatus("Disconnected. Reconnecting...");
-
-          reconnectTimeout = setTimeout(() => {
-            connect();
-          }, 3000);
+          subscribedTokens.current.clear();
+          devAddresses.current.clear();
+          reconnectTimeout = setTimeout(connect, 3000);
         };
-      } catch (error) {
-        setConnectionStatus("Failed to connect");
-      }
+      } catch { setConnectionStatus("Failed to connect"); }
     };
-
     connect();
-
-    return () => {
-      clearTimeout(reconnectTimeout);
-      if (ws) {
-        ws.close();
-      }
-    };
+    return () => { clearTimeout(reconnectTimeout); if (wsRef.current) wsRef.current.close(); };
   }, []);
 
   const copyToClipboard = useCallback((text: string) => {
@@ -688,182 +747,71 @@ export default function Light() {
   const groupedTokens = useCallback((): (TokenData | GroupedToken)[] => {
     const result: (TokenData | GroupedToken)[] = [];
     let i = 0;
-    
     while (i < tokens.length) {
       const currentToken = tokens[i];
-      
-      if (!currentToken.twitter) {
-        result.push(currentToken);
-        i++;
-        continue;
-      }
-      
+      if (!currentToken.twitter) { result.push(currentToken); i++; continue; }
       const groupTokens = [currentToken];
       let j = i + 1;
-      
-      while (j < tokens.length && 
-             tokens[j].twitter && 
-             tokens[j].twitter === currentToken.twitter) {
-        groupTokens.push(tokens[j]);
-        j++;
-      }
-      
-      if (groupTokens.length > 1) {
-        result.push({
-          twitter: currentToken.twitter,
-          twitterEmbedHtml: currentToken.twitterEmbedHtml,
-          tokens: groupTokens
-        });
-        i = j;
-      } else {
-        result.push(currentToken);
-        i++;
-      }
+      while (j < tokens.length && tokens[j].twitter && tokens[j].twitter === currentToken.twitter) { groupTokens.push(tokens[j]); j++; }
+      if (groupTokens.length > 1) { result.push({ twitter: currentToken.twitter, twitterEmbedHtml: currentToken.twitterEmbedHtml, tokens: groupTokens }); i = j; }
+      else { result.push(currentToken); i++; }
     }
-    
     return result;
   }, [tokens]);
 
-  const isGroupedToken = (item: TokenData | GroupedToken): item is GroupedToken => {
-    return 'tokens' in item;
-  };
-
+  const isGroupedToken = (item: TokenData | GroupedToken): item is GroupedToken => 'tokens' in item;
   const grouped = useMemo(() => groupedTokens(), [groupedTokens]);
 
   return (
     <div className="min-h-screen bg-[#000000] text-white">
       <style jsx global>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
-        
-        * {
-          font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
-          -webkit-font-smoothing: antialiased;
-          -moz-osx-font-smoothing: grayscale;
-        }
-        
-        body {
-          background: #000000;
-        }
-        
-        .twitter-tweet {
-          margin: 0 !important;
-        }
-        
-        .twitter-embed-apple {
-          overflow: hidden;
-          display: flex;
-          align-items: flex-start;
-          justify-content: center;
-        }
-        
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        
-        .animate-fadeIn {
-          animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-
-        ::-webkit-scrollbar {
-          width: 10px;
-          height: 10px;
-        }
-        
-        ::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        
-        ::-webkit-scrollbar-thumb {
-          background: rgba(255, 255, 255, 0.08);
-          border-radius: 5px;
-          border: 2px solid transparent;
-          background-clip: padding-box;
-        }
-        
-        ::-webkit-scrollbar-thumb:hover {
-          background: rgba(255, 255, 255, 0.12);
-          background-clip: padding-box;
-        }
-
-        .scrollbar-thin::-webkit-scrollbar {
-          height: 8px;
-        }
-        
-        .scrollbar-thin::-webkit-scrollbar-track {
-          background: rgba(255, 255, 255, 0.02);
-          border-radius: 4px;
-        }
-        
-        .scrollbar-thin::-webkit-scrollbar-thumb {
-          background: rgba(255, 255, 255, 0.1);
-          border-radius: 4px;
-        }
-        
-        .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-          background: rgba(255, 255, 255, 0.15);
-        }
+        * { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+        body { background: #000000; }
+        .twitter-tweet { margin: 0 !important; }
+        .twitter-embed-apple { overflow: hidden; display: flex; align-items: flex-start; justify-content: center; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fadeIn { animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.12); background-clip: padding-box; }
       `}</style>
 
       <div className="max-w-[2000px] mx-auto px-8 py-4">
-        {/* Minimal Apple-style header */}
         <div className="mb-16">
-          <div className="flex items-center gap-3 mb-8">
+          <div className="flex items-center gap-3 mb-8 flex-wrap">
             <div className="flex items-center gap-2 px-3.5 py-2 rounded-[10px]">
-              <div
-                className={`w-[6px] h-[6px] rounded-full ${
-                  isConnected ? "bg-[#30d158]" : "bg-[#ff453a]"
-                }`}
-              ></div>
+              <div className={`w-[6px] h-[6px] rounded-full ${isConnected ? "bg-[#30d158]" : "bg-[#ff453a]"}`}></div>
               <span className="text-[13px] text-white/50 font-medium">{connectionStatus}</span>
             </div>
-            
             <div className="px-3.5 py-2 rounded-[10px]">
               <span className="text-[13px] text-white/50 font-medium tabular-nums">
-                {tokens.length} tokens · {grouped.length} groups
+                {tokens.length} tokens · {grouped.length} groups · {subscribedTokens.current.size} subscriptions
               </span>
+            </div>
+            <div className="px-3.5 py-2 rounded-[10px] bg-white/[0.04] border border-white/[0.08]">
+              <span className="text-[13px] text-white/60 font-semibold tabular-nums">SOL ${solPrice.toFixed(2)}</span>
             </div>
           </div>
         </div>
 
-        {/* Token feed */}
         {tokens.length === 0 ? (
           <div className="bg-white/[0.02] border border-white/[0.06] rounded-[18px] p-16 text-center">
             <div className="text-[48px] mb-4 opacity-20">⏳</div>
             <h3 className="text-[17px] font-semibold text-white/70 mb-2 tracking-[-0.01em]">Waiting for tokens</h3>
-            <p className="text-[14px] text-white/40 max-w-md mx-auto">
-              Listening for new token launches with validated Twitter posts
-            </p>
+            <p className="text-[14px] text-white/40 max-w-md mx-auto">Listening for new token launches with validated Twitter posts and monitoring real-time trades</p>
           </div>
         ) : (
           <div className="flex md:flex-row flex-col md:overflow-x-auto md:space-x-4 space-y-4 md:space-y-0 pb-4">
             {grouped.map((item, index) => {
-              const key = isGroupedToken(item) 
-                ? `group-${item.twitter}-${item.tokens[0]?.mint}` 
-                : `single-${item.mint || item.signature}`;
-                
+              const key = isGroupedToken(item) ? `group-${item.twitter}-${item.tokens[0]?.mint}` : `single-${item.mint || item.signature}`;
               return (
-                <div 
-                  key={key}
-                  className="animate-fadeIn md:flex-shrink-0 md:w-[350px]"
-                  style={{ animationDelay: `${Math.min(index * 40, 200)}ms` }}
-                >
+                <div key={key} className="animate-fadeIn md:flex-shrink-0 md:w-[350px]" style={{ animationDelay: `${Math.min(index * 40, 200)}ms` }}>
                   {isGroupedToken(item) ? (
-                    <GroupedTokenDisplay
-                      item={item}
-                      onCopy={copyToClipboard}
-                    />
+                    <GroupedTokenDisplay item={item} onCopy={copyToClipboard} solPrice={solPrice} />
                   ) : (
-                    <SingleTokenDisplay
-                      token={item}
-                      onCopy={copyToClipboard}
-                    />
+                    <SingleTokenDisplay token={item} onCopy={copyToClipboard} solPrice={solPrice} />
                   )}
                 </div>
               );
@@ -872,7 +820,6 @@ export default function Light() {
         )}
       </div>
 
-      {/* Apple-style toast */}
       {copiedMint && (
         <div className="fixed bottom-8 right-8 animate-fadeIn">
           <div className="bg-white/[0.10] backdrop-blur-2xl border border-white/[0.15] rounded-[14px] px-5 py-3.5 shadow-2xl">
